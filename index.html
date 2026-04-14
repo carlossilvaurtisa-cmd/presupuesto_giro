@@ -1,0 +1,1472 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Split-Cost App | Cotización Audiovisual</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            bg:      '#1e1e1e',
+            panel:   '#2a2a2a',
+            card:    '#333333',
+            input:   '#3c3c3c',
+            border:  '#444444',
+            accent:  '#0078d4',
+            orange:  '#e8a34f',
+            green:   '#4ec9a4',
+            red:     '#f14c4c',
+            purple:  '#9b7de0',
+            fuchsia: '#e040fb',
+            text:    '#e0e0e0',
+            muted:   '#a0a0a0',
+            dim:     '#666666',
+          },
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* ── Scrollbar ── */
+    ::-webkit-scrollbar          { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track    { background: #1e1e1e; }
+    ::-webkit-scrollbar-thumb    { background: #444; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #555; }
+
+    /* ── Hide number spinners ── */
+    input[type="number"]                              { -moz-appearance: textfield; }
+    input[type="number"]::-webkit-outer-spin-button,
+    input[type="number"]::-webkit-inner-spin-button  { -webkit-appearance: none; margin: 0; }
+
+    /* ── Collapse transition (Tab 2 sections) ── */
+    .collapse-body {
+      overflow: hidden;
+      max-height: 0;
+      transition: max-height 0.28s ease-out;
+    }
+    .collapse-body.open { max-height: 2000px; }
+
+    /* ── Item row (Tab 2) ── */
+    .item-row { transition: background 0.15s; }
+    .item-row:hover { background: #303030; }
+    .item-row.active   { background: rgba(0,120,212,0.08); border-left: 2px solid #0078d4; }
+    .item-row.bridge-set { background: rgba(232,163,79,0.07) !important; border-left: 2px solid #e8a34f !important; }
+
+    /* ── Animated value flash ── */
+    @keyframes valueFlash {
+      0%   { color: #4ec9a4; }
+      100% { color: inherit; }
+    }
+    .flash { animation: valueFlash 0.5s ease-out; }
+
+    /* ── Meter fill ── */
+    .meter-fill { transition: width 0.4s ease; }
+
+    /* ── Tab indicator ── */
+    .tab-btn { position: relative; }
+    .tab-btn.active::after {
+      content: '';
+      position: absolute;
+      bottom: -1px; left: 0; right: 0;
+      height: 2px;
+      background: #0078d4;
+      border-radius: 1px 1px 0 0;
+    }
+    .tab-btn.active-orange::after { background: #e8a34f; }
+
+    /* ── Scene table row ── */
+    .scene-row { transition: background 0.12s; }
+    .scene-row:hover { background: #2d2d2d; }
+    .scene-row:hover .del-btn { opacity: 1; }
+    .del-btn { opacity: 0; transition: opacity 0.15s; }
+
+    /* ── Camera tag (toggle pills) ── */
+    .cam-tag {
+      display: inline-block;
+      cursor: pointer;
+      user-select: none;
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      border: 1px solid #444;
+      background: #333;
+      color: #666;
+      transition: all 0.12s;
+      white-space: nowrap;
+    }
+    .cam-tag:hover { border-color: #888; color: #a0a0a0; }
+    .cam-tag.selected { border-color: #0078d4; background: rgba(0,120,212,0.18); color: #60b4f5; font-weight: 600; }
+    .cam-tag.selected-orange { border-color: #e8a34f; background: rgba(232,163,79,0.15); color: #e8a34f; font-weight: 600; }
+
+    /* ── PDF drop zone drag state ── */
+    .pdf-zone.drag-over { border-color: #0078d4 !important; background: rgba(0,120,212,0.05) !important; }
+
+    /* ── Bridge pulse animation ── */
+    @keyframes bridgePulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.6; }
+    }
+    .bridge-pulse { animation: bridgePulse 1.8s ease-in-out infinite; }
+  </style>
+</head>
+
+<body class="bg-bg text-text font-sans min-h-screen">
+
+<!-- ════════════════════════════════════════════════════════════
+     HEADER
+════════════════════════════════════════════════════════════ -->
+<header class="bg-panel border-b border-border px-5 py-0 flex items-stretch justify-between sticky top-0 z-50" style="min-height:48px;">
+
+  <!-- Logo -->
+  <div class="flex items-center gap-3 pr-6 border-r border-border">
+    <div class="w-7 h-7 rounded bg-accent flex items-center justify-center flex-shrink-0">
+      <svg viewBox="0 0 24 24" fill="white" class="w-4 h-4">
+        <path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 2h2v2h-2zm4 0h2v2h-2zm-4 4h2v2h-2zm4 0h2v2h-2z"/>
+      </svg>
+    </div>
+    <div class="leading-tight">
+      <h1 class="text-xs font-bold text-white tracking-tight">Split-Cost App</h1>
+      <p class="text-[10px] text-dim">Cotización Audiovisual</p>
+    </div>
+    <span id="api-badge" class="ml-1 text-[10px] px-2 py-0.5 rounded-full bg-card text-muted border border-border">
+      Conectando…
+    </span>
+  </div>
+
+  <!-- Tab navigation -->
+  <nav class="flex items-stretch flex-1 px-2">
+    <button id="tab-btn-1" onclick="switchTab(1)"
+      class="tab-btn active px-4 text-xs font-semibold text-white flex items-center gap-1.5 border-b-0">
+      <span>📋</span> Traductor de Guion
+      <span id="tab1-badge" class="text-[10px] px-1.5 py-0.5 rounded-full bg-card text-dim border border-border hidden">0</span>
+    </button>
+    <button id="tab-btn-2" onclick="switchTab(2)"
+      class="tab-btn px-4 text-xs font-semibold text-muted hover:text-white flex items-center gap-1.5 border-b-0 transition-colors">
+      <span>💰</span> Desglose de Producción
+    </button>
+  </nav>
+
+  <!-- Global actions -->
+  <div class="flex items-center gap-2 pl-4 border-l border-border">
+    <button onclick="resetAll()"
+      class="px-3 py-1.5 bg-card hover:bg-border text-muted rounded text-xs transition-colors border border-border">
+      ↺ Limpiar todo
+    </button>
+    <button id="btn-export" onclick="exportarResumen()"
+      class="flex items-center gap-1.5 px-4 py-1.5 bg-orange hover:bg-[#d4923e] text-black font-bold rounded text-xs transition-colors">
+      <svg viewBox="0 0 20 20" fill="currentColor" class="w-3.5 h-3.5">
+        <path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm3.293-7.707a1 1 0 011.414 0L9 10.586V3a1 1 0 112 0v7.586l1.293-1.293a1 1 0 111.414 1.414l-3 3a1 1 0 01-1.414 0l-3-3a1 1 0 010-1.414z" clip-rule="evenodd"/>
+      </svg>
+      Exportar Resumen
+    </button>
+  </div>
+</header>
+
+
+<!-- ════════════════════════════════════════════════════════════
+     PANEL 1 — TRADUCTOR DE GUION
+════════════════════════════════════════════════════════════ -->
+<div id="panel-1" class="flex" style="height: calc(100vh - 48px);">
+
+  <!-- ── LEFT: PDF Viewer ───────────────────────────────────── -->
+  <div class="w-[44%] flex-shrink-0 flex flex-col border-r border-border bg-[#191919]">
+
+    <!-- PDF toolbar -->
+    <div class="flex items-center justify-between px-4 py-2 border-b border-border flex-shrink-0 bg-panel">
+      <div class="flex items-center gap-2">
+        <span class="text-xs font-semibold text-muted">Guion — PDF</span>
+        <span id="pdf-filename" class="text-[10px] text-dim italic hidden"></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="document.getElementById('pdf-input').click()"
+          class="px-2.5 py-1 bg-card hover:bg-border border border-border rounded text-[10px] text-muted transition-colors">
+          Cambiar PDF
+        </button>
+        <input type="file" id="pdf-input" accept=".pdf" class="hidden" onchange="onPDFSelected(this)">
+      </div>
+    </div>
+
+    <!-- Drop zone / PDF embed -->
+    <div id="pdf-drop-zone"
+      class="pdf-zone flex-1 flex flex-col items-center justify-center border-2 border-dashed border-border m-4 rounded-xl cursor-pointer transition-colors"
+      onclick="document.getElementById('pdf-input').click()"
+      ondragover="event.preventDefault(); this.classList.add('drag-over')"
+      ondragleave="this.classList.remove('drag-over')"
+      ondrop="onPDFDrop(event)">
+      <span class="text-4xl mb-3">📄</span>
+      <p class="text-sm font-medium text-muted">Arrastra tu guion aquí</p>
+      <p class="text-xs text-dim mt-1">o haz clic para explorar</p>
+      <p class="text-[10px] text-dim mt-3 px-8 text-center leading-relaxed">
+        El guion sirve como referencia visual. Usa la tabla de la derecha para el desglose escena por escena.
+      </p>
+    </div>
+
+    <!-- The actual embed (hidden until PDF loaded) -->
+    <embed id="pdf-embed" src="" type="application/pdf"
+      class="hidden flex-1 w-full" style="min-height:0;">
+  </div>
+
+  <!-- ── RIGHT: Scene breakdown table ──────────────────────── -->
+  <div class="flex-1 flex flex-col overflow-hidden">
+
+    <!-- Scene table toolbar -->
+    <div class="px-4 py-2.5 border-b border-border flex items-center justify-between flex-shrink-0 bg-panel">
+      <div class="flex items-center gap-2 flex-wrap">
+        <h2 class="text-xs font-bold text-white">Desglose por Escenas</h2>
+        <span id="scene-count-badge" class="text-[10px] px-1.5 py-0.5 rounded-full bg-card text-dim border border-border">
+          0 escenas
+        </span>
+        <span id="shoot-days-badge" class="hidden text-[10px] px-1.5 py-0.5 rounded-full bg-[#0d2a0d] text-green border border-[#1a5c1a]">
+          ≈ 0 días de rodaje
+        </span>
+        <span id="bridge-pending-dot" class="hidden w-1.5 h-1.5 rounded-full bg-orange bridge-pulse" title="Cambios pendientes de aplicar al Desglose"></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="btn-apply-bridge" onclick="applyBridge(true)"
+          class="flex items-center gap-1.5 px-3 py-1.5 bg-[#2a1800] border border-orange/40 hover:border-orange/80 text-orange rounded text-xs transition-colors font-medium">
+          ⚡ Aplicar al Desglose
+        </button>
+        <button onclick="addScene()"
+          class="flex items-center gap-1 px-3 py-1.5 bg-accent hover:bg-[#006cbd] text-white rounded text-xs transition-colors font-medium">
+          + Añadir Escena
+        </button>
+      </div>
+    </div>
+
+    <!-- Table scroll container -->
+    <div class="flex-1 overflow-auto">
+      <table class="w-full text-xs border-collapse" style="min-width:1080px;">
+        <thead class="sticky top-0 z-10" style="background:#222;">
+          <tr>
+            <th class="px-3 py-2 text-left text-[10px] font-bold text-dim uppercase tracking-widest border-b border-border w-9">#</th>
+            <th class="px-3 py-2 text-left text-[10px] font-bold text-dim uppercase tracking-widest border-b border-border">Descripción</th>
+            <th class="px-3 py-2 text-left text-[10px] font-bold text-dim uppercase tracking-widest border-b border-border w-28">Locación</th>
+            <th class="px-3 py-2 text-left text-[10px] font-bold text-dim uppercase tracking-widest border-b border-border w-28">Clima / Luz</th>
+            <th class="px-3 py-2 text-left text-[10px] font-bold text-dim uppercase tracking-widest border-b border-border w-56">Técnica de Cámara</th>
+            <th class="px-3 py-2 text-left text-[10px] font-bold text-dim uppercase tracking-widest border-b border-border w-28">Audio</th>
+            <th class="px-2 py-2 text-center text-[10px] font-bold text-dim uppercase tracking-widest border-b border-border w-14">Act.</th>
+            <th class="px-2 py-2 text-center text-[10px] font-bold text-dim uppercase tracking-widest border-b border-border w-14">Ext.</th>
+            <th class="px-2 py-2 text-center text-[10px] font-bold text-dim uppercase tracking-widest border-b border-border w-14" title="Páginas de guion (referencia para días de rodaje)">Pgs.</th>
+            <th class="border-b border-border w-9"></th>
+          </tr>
+        </thead>
+        <tbody id="scenes-tbody">
+          <!-- rows injected by JS -->
+        </tbody>
+      </table>
+
+      <!-- Empty state -->
+      <div id="scenes-empty" class="flex flex-col items-center justify-center py-20 text-center">
+        <span class="text-4xl mb-4">🎬</span>
+        <p class="text-sm text-muted font-medium">Sin escenas registradas</p>
+        <p class="text-xs text-dim mt-1 max-w-xs leading-relaxed">
+          Adjunta el guion en PDF a la izquierda y añade las escenas aquí. Cada fila alimentará automáticamente el Desglose de Producción.
+        </p>
+        <button onclick="addScene()"
+          class="mt-5 px-4 py-2 bg-accent hover:bg-[#006cbd] text-white rounded text-xs transition-colors">
+          + Añadir primera escena
+        </button>
+      </div>
+    </div>
+
+    <!-- Bridge status strip (bottom of Tab 1) -->
+    <div id="bridge-strip" class="hidden border-t border-orange/20 bg-[#1c1200] px-4 py-2 flex-shrink-0">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-orange text-sm leading-none">⚡</span>
+          <span class="text-[10px] font-bold text-orange">Bridge activo</span>
+          <span id="bridge-summary-text" class="text-[10px] text-muted"></span>
+        </div>
+        <div class="flex items-center gap-3">
+          <button onclick="switchTab(2)"
+            class="text-[10px] text-accent hover:text-white transition-colors">
+            Ver en Desglose →
+          </button>
+          <button onclick="clearBridge()"
+            class="text-[10px] text-dim hover:text-red transition-colors">
+            Limpiar auto
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /right side of tab 1 -->
+</div><!-- /panel-1 -->
+
+
+<!-- ════════════════════════════════════════════════════════════
+     PANEL 2 — DESGLOSE DE PRODUCCIÓN
+════════════════════════════════════════════════════════════ -->
+<div id="panel-2" class="hidden flex" style="height: calc(100vh - 48px);">
+
+  <!-- ── FORM ─────────────────────────────────────────────── -->
+  <main class="flex-1 overflow-y-auto p-4 space-y-3">
+
+    <!-- Bridge banner (shows when bridge has auto-set items) -->
+    <div id="bridge-banner" class="hidden bg-[#1c1200] border border-orange/30 rounded-lg px-4 py-2.5 flex items-center justify-between">
+      <div class="flex items-center gap-2 flex-wrap">
+        <span class="text-orange text-sm">⚡</span>
+        <span class="text-xs font-bold text-orange">Bridge activo</span>
+        <span id="bridge-banner-text" class="text-xs text-muted"></span>
+        <span class="text-[10px] text-dim">— Los ítems marcados <span class="text-orange font-bold">auto</span> fueron detectados desde las escenas.</span>
+      </div>
+      <button onclick="clearBridge()" class="text-[10px] text-dim hover:text-red transition-colors flex-shrink-0 ml-3">
+        ✕ Limpiar
+      </button>
+    </div>
+
+    <!-- Project fields -->
+    <div class="bg-panel rounded-lg border border-border p-4 flex gap-3">
+      <div class="flex-1">
+        <label class="block text-[10px] text-muted uppercase tracking-wider mb-1">Proyecto</label>
+        <input id="project-name" type="text" placeholder="Ej. Campaña Verano 2026 — Producto X"
+          class="w-full bg-input border border-border rounded px-3 py-1.5 text-sm text-white placeholder-dim focus:outline-none focus:border-accent"
+          oninput="recalculate()">
+      </div>
+      <div class="flex-1">
+        <label class="block text-[10px] text-muted uppercase tracking-wider mb-1">Cliente</label>
+        <input id="client-name" type="text" placeholder="Nombre del cliente o agencia"
+          class="w-full bg-input border border-border rounded px-3 py-1.5 text-sm text-white placeholder-dim focus:outline-none focus:border-accent"
+          oninput="recalculate()">
+      </div>
+      <div class="w-36">
+        <label class="block text-[10px] text-muted uppercase tracking-wider mb-1">N° Cotización</label>
+        <input id="quote-number" type="text" placeholder="COT-2026-001"
+          class="w-full bg-input border border-border rounded px-3 py-1.5 text-sm text-white placeholder-dim focus:outline-none focus:border-accent">
+      </div>
+    </div>
+
+    <!-- Dynamic category sections injected by buildForm() -->
+    <div id="form-container">
+      <div class="text-center py-16 text-muted">
+        <div class="text-3xl mb-3">⏳</div>
+        <p class="text-sm">Cargando Rate Card…</p>
+      </div>
+    </div>
+  </main>
+
+  <!-- ── COMMERCIAL DASHBOARD (sticky) ─────────────────────── -->
+  <aside class="w-[295px] flex-shrink-0 bg-panel border-l border-border flex flex-col overflow-y-auto">
+
+    <!-- ① Costo Directo -->
+    <section class="p-4 border-b border-border">
+      <h3 class="text-[10px] font-bold text-muted uppercase tracking-widest mb-3">Costo Directo de Producción</h3>
+      <div id="breakdown-list" class="space-y-0.5 mb-3 max-h-44 overflow-y-auto pr-1">
+        <p class="text-xs text-dim italic">Sin ítems seleccionados.</p>
+      </div>
+      <div id="cat-bars" class="space-y-1.5 mb-3 hidden"></div>
+      <div class="flex items-center justify-between pt-2.5 border-t border-border">
+        <span class="text-xs font-semibold text-white">Subtotal Producción</span>
+        <span id="d-subtotal" class="text-base font-bold text-green">$0</span>
+      </div>
+    </section>
+
+    <!-- ② Capa Comercial -->
+    <section class="p-4 border-b border-border">
+      <h3 class="text-[10px] font-bold text-muted uppercase tracking-widest mb-3">Capa Comercial</h3>
+      <div class="space-y-2.5">
+        <!-- Overhead -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-accent flex-shrink-0"></span>
+            <span class="text-xs text-muted w-24">Overhead</span>
+            <div class="flex items-center">
+              <input type="number" id="overhead-pct" value="12" min="0" max="100" step="0.5"
+                class="w-12 bg-input border border-border rounded-l px-2 py-1 text-xs text-center text-white focus:outline-none focus:border-accent"
+                oninput="recalculate()">
+              <span class="bg-card border border-border border-l-0 rounded-r px-1.5 py-1 text-[10px] text-dim">%</span>
+            </div>
+          </div>
+          <span id="d-overhead" class="text-xs font-medium text-text w-24 text-right">$0</span>
+        </div>
+        <!-- Imprevistos -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-purple flex-shrink-0"></span>
+            <span class="text-xs text-muted w-24">Imprevistos</span>
+            <div class="flex items-center">
+              <input type="number" id="contingency-pct" value="8" min="0" max="100" step="0.5"
+                class="w-12 bg-input border border-border rounded-l px-2 py-1 text-xs text-center text-white focus:outline-none focus:border-accent"
+                oninput="recalculate()">
+              <span class="bg-card border border-border border-l-0 rounded-r px-1.5 py-1 text-[10px] text-dim">%</span>
+            </div>
+          </div>
+          <span id="d-contingency" class="text-xs font-medium text-text w-24 text-right">$0</span>
+        </div>
+        <!-- Fee -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-orange flex-shrink-0"></span>
+            <span class="text-xs text-muted w-24">Fee Productora</span>
+            <div class="flex items-center">
+              <input type="number" id="fee-pct" value="20" min="0" max="100" step="0.5"
+                class="w-12 bg-input border border-border rounded-l px-2 py-1 text-xs text-center text-white focus:outline-none focus:border-accent"
+                oninput="recalculate()">
+              <span class="bg-card border border-border border-l-0 rounded-r px-1.5 py-1 text-[10px] text-dim">%</span>
+            </div>
+          </div>
+          <span id="d-fee" class="text-xs font-medium text-text w-24 text-right">$0</span>
+        </div>
+      </div>
+      <!-- Neto -->
+      <div class="mt-4 bg-[#0d2035] border border-[#0a4a7c] rounded-lg px-3 py-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-[#60b4f5]">Neto Total</span>
+          <span id="d-neto" class="text-lg font-bold text-accent">$0</span>
+        </div>
+        <p class="text-[10px] text-[#3a7fc1] mt-0.5">Subtotal + Overhead + Imprevistos + Fee</p>
+      </div>
+    </section>
+
+    <!-- ③ IVA -->
+    <section class="p-4 border-b border-border">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <label class="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" id="iva-toggle" onchange="recalculate()" class="sr-only peer">
+            <div class="w-9 h-5 bg-card peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-accent border border-border"></div>
+          </label>
+          <span class="text-xs text-muted">IVA <span class="text-dim">(19%)</span></span>
+        </div>
+        <span id="d-iva" class="text-xs font-medium text-muted">$0</span>
+      </div>
+    </section>
+
+    <!-- ④ Total -->
+    <section class="mt-auto p-4 bg-[#1a1500] border-t-2 border-orange">
+      <div class="flex items-start justify-between">
+        <div>
+          <p class="text-[10px] text-muted uppercase tracking-widest">Total Licitación</p>
+          <p id="iva-label" class="text-[10px] text-dim mt-0.5">Sin IVA incluido</p>
+        </div>
+        <span id="d-total" class="text-2xl font-black text-orange leading-none">$0</span>
+      </div>
+      <div class="flex items-center justify-between mt-3 pt-3 border-t border-[#3a2e00]">
+        <span id="items-count" class="text-[10px] text-dim">0 ítems activos</span>
+        <span id="margin-pct" class="text-[10px] text-dim">Margen: 0%</span>
+      </div>
+    </section>
+
+  </aside>
+</div><!-- /panel-2 -->
+
+
+<!-- ════════════════════════════════════════════════════════════
+     SCRIPT
+════════════════════════════════════════════════════════════ -->
+<script>
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// CONSTANTS & STATE
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// En producción (servido por FastAPI) las rutas son relativas.
+// En dev local desde file:// o http-server en otro puerto, apunta a localhost:8000.
+const API_BASE = window.location.protocol === 'file:' || window.location.port === '5500'
+  ? 'http://localhost:8000'
+  : '';
+
+let RATE_CARD    = {};
+let snapshot     = null;   // Last full calculation snapshot for export
+let activeTab    = 1;
+
+// Scene state
+let sceneCounter = 0;
+
+// Bridge state: tracks which items were auto-set by the bridge
+// key: "Cat::Item" → {cat, item}
+const bridgeSetMap = new Map();
+
+const CAMERA_OPTS = [
+  { value: 'tripode',   label: 'Trípode' },
+  { value: 'en_mano',   label: 'En mano' },
+  { value: 'gimbal',    label: 'Gimbal'  },
+  { value: 'drone',     label: 'Drone'   },
+  { value: 'hs',        label: 'High-S'  },
+];
+
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// BOOTSTRAP
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+document.addEventListener('DOMContentLoaded', loadRateCard);
+
+async function loadRateCard() {
+  const badge = document.getElementById('api-badge');
+  try {
+    const res = await fetch(`${API_BASE}/api/rate-card`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    RATE_CARD = await res.json();
+    badge.textContent = '● API conectada';
+    badge.className   = 'ml-1 text-[10px] px-2 py-0.5 rounded-full bg-[#0d2a0d] text-green border border-[#1a5c1a]';
+    buildForm();
+    recalculate();
+  } catch (err) {
+    badge.textContent = '● Sin conexión';
+    badge.className   = 'ml-1 text-[10px] px-2 py-0.5 rounded-full bg-[#2a0d0d] text-red border border-[#5c1a1a]';
+    document.getElementById('form-container').innerHTML = `
+      <div class="text-center py-16">
+        <div class="text-3xl mb-3">⚠️</div>
+        <p class="text-sm text-red font-medium">No se pudo conectar al backend</p>
+        <p class="text-xs text-muted mt-2">Ejecuta: <code class="text-green bg-card px-1 rounded">python main.py</code></p>
+        <button onclick="loadRateCard()"
+          class="mt-4 px-4 py-2 bg-accent hover:bg-[#006cbd] text-white rounded text-xs">Reintentar</button>
+      </div>`;
+  }
+}
+
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// TAB SWITCHING
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function switchTab(n) {
+  activeTab = n;
+  document.getElementById('panel-1').classList.toggle('hidden', n !== 1);
+  document.getElementById('panel-2').classList.toggle('hidden', n !== 2);
+
+  const btn1 = document.getElementById('tab-btn-1');
+  const btn2 = document.getElementById('tab-btn-2');
+
+  btn1.className = n === 1
+    ? 'tab-btn active px-4 text-xs font-semibold text-white flex items-center gap-1.5'
+    : 'tab-btn px-4 text-xs font-semibold text-muted hover:text-white flex items-center gap-1.5 transition-colors';
+  btn2.className = n === 2
+    ? 'tab-btn active px-4 text-xs font-semibold text-white flex items-center gap-1.5'
+    : 'tab-btn px-4 text-xs font-semibold text-muted hover:text-white flex items-center gap-1.5 transition-colors';
+}
+
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// PDF HANDLING
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function onPDFSelected(input) {
+  const file = input.files[0];
+  if (file) loadPDF(file);
+}
+
+function onPDFDrop(e) {
+  e.preventDefault();
+  document.getElementById('pdf-drop-zone').classList.remove('drag-over');
+  const file = e.dataTransfer.files[0];
+  if (file?.type === 'application/pdf') loadPDF(file);
+  else showToast('Solo se aceptan archivos .pdf', '#f14c4c');
+}
+
+function loadPDF(file) {
+  const url = URL.createObjectURL(file);
+  const zone  = document.getElementById('pdf-drop-zone');
+  const embed = document.getElementById('pdf-embed');
+  const fname = document.getElementById('pdf-filename');
+
+  zone.classList.add('hidden');
+  embed.src = url;
+  embed.classList.remove('hidden');
+  embed.style.flex = '1';
+
+  fname.textContent = file.name;
+  fname.classList.remove('hidden');
+  showToast(`📄 ${file.name} cargado`);
+}
+
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// SCENE TABLE
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function addScene() {
+  sceneCounter++;
+  const id = sceneCounter;
+
+  document.getElementById('scenes-empty').classList.add('hidden');
+
+  const tbody = document.getElementById('scenes-tbody');
+  const tr    = document.createElement('tr');
+  tr.id        = `scene-${id}`;
+  tr.className = 'scene-row border-b border-border';
+  tr.innerHTML = buildSceneRowHTML(id);
+  tbody.appendChild(tr);
+
+  renumberScenes();
+  updateSceneBadge();
+  bridgeDebounced();
+}
+
+function removeScene(id) {
+  document.getElementById(`scene-${id}`)?.remove();
+  renumberScenes();
+  updateSceneBadge();
+
+  if (document.querySelectorAll('#scenes-tbody tr').length === 0) {
+    document.getElementById('scenes-empty').classList.remove('hidden');
+  }
+  bridgeDebounced();
+}
+
+function renumberScenes() {
+  document.querySelectorAll('#scenes-tbody tr').forEach((row, i) => {
+    const el = row.querySelector('.scene-num');
+    if (el) el.textContent = i + 1;
+  });
+}
+
+function updateSceneBadge() {
+  const count = document.querySelectorAll('#scenes-tbody tr').length;
+  document.getElementById('scene-count-badge').textContent = `${count} escena${count !== 1 ? 's' : ''}`;
+  document.getElementById('tab1-badge').textContent = count;
+  document.getElementById('tab1-badge').classList.toggle('hidden', count === 0);
+}
+
+function buildSceneRowHTML(id) {
+  const camTags = CAMERA_OPTS.map(opt => `
+    <label>
+      <input type="checkbox" class="sr-only camera-opt" value="${opt.value}"
+        onchange="onCamTagChange(this); onSceneChange()">
+      <span class="cam-tag">${opt.label}</span>
+    </label>`).join('');
+
+  return `
+    <td class="px-3 py-2 text-center w-9">
+      <span class="scene-num text-muted font-mono text-xs">1</span>
+    </td>
+    <td class="px-3 py-2">
+      <input type="text"
+        class="w-full bg-transparent border-b border-border focus:border-accent outline-none text-text text-xs py-0.5 placeholder-dim"
+        placeholder="Breve descripción de la escena…"
+        oninput="onSceneChange()">
+    </td>
+    <td class="px-2 py-2 w-28">
+      <select class="w-full bg-input border border-border rounded px-1.5 py-1 text-xs text-text focus:outline-none focus:border-accent"
+        onchange="onSceneChange()">
+        <option value="">—</option>
+        <option value="INT">Interior</option>
+        <option value="EXT">Exterior</option>
+        <option value="EST">Estudio</option>
+      </select>
+    </td>
+    <td class="px-2 py-2 w-28">
+      <select class="w-full bg-input border border-border rounded px-1.5 py-1 text-xs text-text focus:outline-none focus:border-accent"
+        onchange="onSceneChange()">
+        <option value="">—</option>
+        <option value="DIA">Día</option>
+        <option value="NOCHE">Noche</option>
+        <option value="TARDE">Atardecer</option>
+      </select>
+    </td>
+    <td class="px-2 py-2 w-56">
+      <div class="flex flex-wrap gap-0.5">${camTags}</div>
+    </td>
+    <td class="px-2 py-2 w-28">
+      <select class="w-full bg-input border border-border rounded px-1.5 py-1 text-xs text-text focus:outline-none focus:border-accent"
+        onchange="onSceneChange()">
+        <option value="">—</option>
+        <option value="SD">Sonido Directo</option>
+        <option value="FX">Solo FX</option>
+        <option value="VO">Voice Over</option>
+      </select>
+    </td>
+    <td class="px-2 py-2 w-14">
+      <input type="number" value="0" min="0" step="1"
+        class="w-full bg-input border border-border rounded px-1 py-1 text-xs text-center text-text focus:outline-none focus:border-accent"
+        oninput="onSceneChange()" title="Número de actores">
+    </td>
+    <td class="px-2 py-2 w-14">
+      <input type="number" value="0" min="0" step="1"
+        class="w-full bg-input border border-border rounded px-1 py-1 text-xs text-center text-text focus:outline-none focus:border-accent"
+        oninput="onSceneChange()" title="Número de extras">
+    </td>
+    <td class="px-2 py-2 w-14">
+      <input type="number" value="1" min="0.25" step="0.25"
+        class="w-full bg-input border border-border rounded px-1 py-1 text-xs text-center text-text focus:outline-none focus:border-accent"
+        oninput="onSceneChange()" title="Páginas de guion">
+    </td>
+    <td class="px-2 py-2 w-9 text-center">
+      <button onclick="removeScene(${id})" title="Eliminar escena"
+        class="del-btn w-6 h-6 flex items-center justify-center rounded hover:bg-red/20 text-dim hover:text-red transition-colors text-sm mx-auto">
+        ✕
+      </button>
+    </td>`;
+}
+
+// Toggle camera tag visual state
+function onCamTagChange(checkbox) {
+  const span = checkbox.closest('label').querySelector('.cam-tag');
+  span.classList.toggle('selected', checkbox.checked);
+}
+
+// Collect all scene data into an array of plain objects
+function getSceneData() {
+  return Array.from(document.querySelectorAll('#scenes-tbody tr')).map(row => {
+    const selects = row.querySelectorAll('select');
+    const numbers = row.querySelectorAll('input[type="number"]');
+    const cameras = Array.from(row.querySelectorAll('.camera-opt:checked')).map(c => c.value);
+    return {
+      locacion: selects[0]?.value || '',
+      clima:    selects[1]?.value || '',
+      audio:    selects[2]?.value || '',
+      cameras,
+      actores:  parseFloat(numbers[0]?.value) || 0,
+      extras:   parseFloat(numbers[1]?.value) || 0,
+      pages:    parseFloat(numbers[2]?.value) || 1,
+    };
+  });
+}
+
+// Called on any scene change → debounced bridge
+function onSceneChange() {
+  // Show pending dot
+  document.getElementById('bridge-pending-dot').classList.remove('hidden');
+  bridgeDebounced();
+}
+
+// Debounce bridge to avoid thrashing on rapid input
+let bridgeTimer = null;
+function bridgeDebounced() {
+  clearTimeout(bridgeTimer);
+  bridgeTimer = setTimeout(() => applyBridge(false), 650);
+}
+
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// BRIDGE ENGINE
+// Maps scene analysis → Tab 2 item checkboxes + quantities
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function applyBridge(manual = false) {
+  document.getElementById('bridge-pending-dot').classList.add('hidden');
+
+  const scenes = getSceneData();
+  if (scenes.length === 0) { clearBridge(); return; }
+
+  // ── Días de rodaje estimados ──────────────────────────────
+  // Estándar industria comerciales: ~2 páginas de guion = 1 día de rodaje
+  const totalPages = scenes.reduce((s, sc) => s + (sc.pages || 1), 0);
+  const shootDays  = Math.max(1, Math.ceil(totalPages > 0 ? totalPages / 2 : scenes.length / 2.5));
+
+  clearBridge(false); // reset silencioso antes de re-aplicar
+  const bridgeLog = [];
+
+  // ── A. Técnicas de cámara ─────────────────────────────────
+  const droneCount  = scenes.filter(s => s.cameras.includes('drone')).length;
+  const gimbalCount = scenes.filter(s => s.cameras.includes('gimbal')).length;
+  const hsCount     = scenes.filter(s => s.cameras.includes('hs')).length;
+
+  if (droneCount > 0) {
+    setBridgeItem('Gear', 'Drone', true, 1, droneCount);
+    bridgeLog.push(`Drone (${droneCount} jorn.)`);
+  }
+  if (gimbalCount > 0) {
+    setBridgeItem('Gear', 'Gimbal_Ronin_Steadicam', true, 1, gimbalCount);
+    bridgeLog.push('Gimbal/Steadicam');
+  }
+  if (hsCount > 0) {
+    // High-Speed requiere días extra de arriendo de cámara
+    setBridgeItem('Gear', 'Set_Camara_Principal', true, 1, shootDays + hsCount);
+    bridgeLog.push(`Cámara HS (+${hsCount} días extra)`);
+  }
+
+  // ── B. Formato de audio ───────────────────────────────────
+  if (scenes.some(s => s.audio === 'SD')) {
+    setBridgeItem('Crew', 'Sonidista',          true, 1, shootDays);
+    setBridgeItem('Gear', 'Kit_Sonido_Directo', true, 1, shootDays);
+    bridgeLog.push('Sonido Directo');
+  }
+  if (scenes.some(s => s.audio === 'VO')) {
+    setBridgeItem('Arte_Talento', 'Locucion_Derechos', true, 1, 1);
+    bridgeLog.push('Locución VO');
+  }
+
+  // ── C. Talento en pantalla (máximo entre todas las escenas) ─
+  const maxActores = Math.max(...scenes.map(s => s.actores), 0);
+  const maxExtras  = Math.max(...scenes.map(s => s.extras),  0);
+  if (maxActores > 0) {
+    setBridgeItem('Arte_Talento', 'Actores', true, maxActores, shootDays);
+    bridgeLog.push(`${maxActores} Actor${maxActores > 1 ? 'es' : ''}`);
+  }
+  if (maxExtras > 0) {
+    setBridgeItem('Arte_Talento', 'Extras', true, maxExtras, shootDays);
+    bridgeLog.push(`${maxExtras} Extra${maxExtras > 1 ? 's' : ''}`);
+  }
+
+  // ── D. Locaciones exteriores ──────────────────────────────
+  const extCount = scenes.filter(s => s.locacion === 'EXT').length;
+  if (extCount > 0) {
+    setBridgeItem('Logistica',    'Van_Pasajeros',        true, 1,        shootDays);
+    setBridgeItem('Arte_Talento', 'Arriendo_Locaciones',  true, extCount,  1);
+    setBridgeItem('Arte_Talento', 'Permisos_Municipales', true, extCount,  1);
+    bridgeLog.push(`Ext. (${extCount}): Van + Locaciones + Permisos`);
+  }
+  // Equipo pesado en exteriores → camión
+  if (extCount > 0 && (droneCount > 0 || gimbalCount > 0 || hsCount > 0)) {
+    setBridgeItem('Logistica', 'Camion_Produccion', true, 1, shootDays);
+    bridgeLog.push('Camión Producción');
+  }
+
+  // ── E. Scouting / Productor de Terreno ───────────────────
+  const scoutDays = extCount > 0 ? Math.max(1, Math.ceil(extCount / 3)) : (scenes.length >= 5 ? 1 : 0);
+  if (scoutDays > 0) {
+    setBridgeItem('Pre_Produccion', 'Productor_Terreno', true, 1, scoutDays);
+    bridgeLog.push(`Scouting (${scoutDays} día${scoutDays > 1 ? 's' : ''})`);
+  }
+
+  // ── F. Iluminación artificial (escenas nocturnas) ─────────
+  if (scenes.some(s => s.clima === 'NOCHE')) {
+    setBridgeItem('Gear', 'Kit_Iluminacion_Grip', true, 1, shootDays);
+    bridgeLog.push('Kit Iluminación (noche)');
+  }
+
+  // ── G. Catering (3 sub-ítems): Desayuno, Almuerzo, Craft ──
+  // Personas = talento + estimado de crew base (8 personas)
+  const totalPersons = maxActores + maxExtras + 8;
+  if (scenes.length > 0) {
+    setBridgeItem('Logistica', 'Desayuno',     true, totalPersons, shootDays);
+    setBridgeItem('Logistica', 'Almuerzo',     true, totalPersons, shootDays);
+    setBridgeItem('Logistica', 'Craft_Service', true, totalPersons, shootDays);
+    bridgeLog.push(`Catering (${totalPersons} personas × ${shootDays} días)`);
+  }
+
+  // ── H. Almacenamiento de material ────────────────────────
+  const diskUnits = Math.max(2, shootDays); // mínimo 2 discos
+  setBridgeItem('Logistica', 'Discos_Duros', true, 1, diskUnits);
+  bridgeLog.push(`${diskUnits} Discos Duros`);
+
+  // ── I. Propagación de jornadas a crew ya chequeado manualmente ─
+  // Solo actualiza el campo "days" si el ítem estaba chequeado por
+  // el usuario (no por el bridge), para no pisar valores manuales.
+  const crewPassthrough = [
+    'Director', 'Asistente_Direccion', 'DF', 'Operador_Camara',
+    'Foquista_2AC', 'Gaffer_Electricos', 'Director_Arte_Ambientador', 'HMU',
+  ];
+  const gearPassthrough = ['Set_Opticas', 'Monitoreo_Transmision'];
+  [...crewPassthrough.map(i => ['Crew', i]), ...gearPassthrough.map(i => ['Gear', i])]
+    .forEach(([cat, item]) => {
+      const chk  = document.getElementById(`chk-${cat}-${item}`);
+      const days = document.getElementById(`days-${cat}-${item}`);
+      if (chk?.checked && days && !days.dataset.bridgeLocked) {
+        days.value = shootDays;
+      }
+    });
+
+  // ── Actualizar badge de días estimados ────────────────────
+  const badge = document.getElementById('shoot-days-badge');
+  badge.textContent = `≈ ${shootDays} día${shootDays > 1 ? 's' : ''} de rodaje`;
+  badge.classList.remove('hidden');
+
+  // ── Mostrar strip y banner ────────────────────────────────
+  const summaryText = bridgeLog.join(' · ');
+  const hasItems    = bridgeLog.length > 0;
+  document.getElementById('bridge-strip').classList.toggle('hidden', !hasItems);
+  document.getElementById('bridge-banner').classList.toggle('hidden', !hasItems);
+  if (hasItems) {
+    document.getElementById('bridge-summary-text').textContent = summaryText;
+    document.getElementById('bridge-banner-text').textContent  = summaryText;
+  }
+
+  recalculate();
+
+  if (manual) {
+    switchTab(2);
+    showToast(`⚡ Bridge: ${bridgeLog.length} recurso${bridgeLog.length > 1 ? 's' : ''} detectado${bridgeLog.length > 1 ? 's' : ''}`);
+  }
+}
+
+// Set a single item in the form (Tab 2) via the bridge
+function setBridgeItem(cat, item, checked, qty, days) {
+  const chk      = document.getElementById(`chk-${cat}-${item}`);
+  const qtyEl    = document.getElementById(`qty-${cat}-${item}`);
+  const daysEl   = document.getElementById(`days-${cat}-${item}`);
+  const row      = document.getElementById(`row-${cat}-${item}`);
+  const totalEl  = document.getElementById(`itotal-${cat}-${item}`);
+  if (!chk) return;
+
+  chk.checked = checked;
+  if (qtyEl)  { qtyEl.value  = qty;  qtyEl.dataset.bridgeLocked  = '1'; }
+  if (daysEl) { daysEl.value = days; daysEl.dataset.bridgeLocked = '1'; }
+
+  if (checked && row) {
+    row.classList.add('bridge-set', 'active');
+    if (totalEl) totalEl.classList.replace('text-dim', 'text-green');
+
+    // Add "auto" badge if not already present
+    if (!row.querySelector('.bridge-badge')) {
+      const badge = document.createElement('span');
+      badge.className = 'bridge-badge ml-1.5 text-[9px] px-1 py-0.5 rounded bg-orange/20 text-orange border border-orange/30 flex-shrink-0 leading-none';
+      badge.textContent = 'auto';
+      row.querySelector('.flex-1')?.appendChild(badge);
+    }
+  }
+
+  // Track for clearing
+  bridgeSetMap.set(`${cat}::${item}`, { cat, item });
+}
+
+// Remove all bridge-auto items
+function clearBridge(doRecalculate = true) {
+  for (const { cat, item } of bridgeSetMap.values()) {
+    const chk    = document.getElementById(`chk-${cat}-${item}`);
+    const qtyEl  = document.getElementById(`qty-${cat}-${item}`);
+    const daysEl = document.getElementById(`days-${cat}-${item}`);
+    const row    = document.getElementById(`row-${cat}-${item}`);
+    const total  = document.getElementById(`itotal-${cat}-${item}`);
+
+    if (chk)    chk.checked = false;
+    if (qtyEl)  { qtyEl.value = 1;  delete qtyEl.dataset.bridgeLocked;  }
+    if (daysEl) { daysEl.value = 1; delete daysEl.dataset.bridgeLocked; }
+    if (row)    {
+      row.classList.remove('bridge-set', 'active');
+      row.querySelector('.bridge-badge')?.remove();
+    }
+    if (total)  { total.textContent = '—'; total.className = 'w-24 text-right text-xs font-medium text-dim flex-shrink-0 tabular-nums'; }
+  }
+  bridgeSetMap.clear();
+
+  document.getElementById('bridge-strip').classList.add('hidden');
+  document.getElementById('bridge-banner').classList.add('hidden');
+  document.getElementById('shoot-days-badge').classList.add('hidden');
+
+  if (doRecalculate) recalculate();
+}
+
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// FORM BUILDER (Tab 2)
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function buildForm() {
+  const container = document.getElementById('form-container');
+  container.innerHTML = '';
+
+  for (const [catKey, catData] of Object.entries(RATE_CARD)) {
+    const meta  = catData._meta || {};
+    const items = Object.entries(catData).filter(([k]) => k !== '_meta');
+    const color = meta.color || '#444';
+
+    const section = document.createElement('div');
+    section.className = 'bg-panel rounded-lg border border-border overflow-hidden';
+
+    // Category header
+    const header = document.createElement('div');
+    header.className = 'flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-[#303030] transition-colors';
+    header.style.borderLeft = `3px solid ${color}`;
+    header.innerHTML = `
+      <div class="flex items-center gap-2">
+        <span class="text-sm leading-none">${meta.icon || '•'}</span>
+        <span class="text-sm font-semibold text-white">${meta.display_name || catKey}</span>
+        <span id="badge-${catKey}" class="text-[10px] px-1.5 py-0.5 rounded-full bg-card text-dim border border-border ml-1">
+          0/${items.length}
+        </span>
+      </div>
+      <div class="flex items-center gap-3">
+        <span id="cat-total-${catKey}" class="text-xs font-medium text-dim">$0</span>
+        <svg id="chevron-${catKey}" class="w-4 h-4 text-muted transition-transform duration-200"
+          viewBox="0 0 20 20" fill="currentColor">
+          <path fill-rule="evenodd"
+            d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"
+            clip-rule="evenodd"/>
+        </svg>
+      </div>`;
+
+    // Items container
+    const body = document.createElement('div');
+    body.id        = `body-${catKey}`;
+    body.className = 'collapse-body border-t border-border divide-y divide-border';
+
+    // Column header
+    body.innerHTML = `
+      <div class="flex items-center gap-2 px-4 py-1.5 bg-[#242424]">
+        <span class="w-4 flex-shrink-0"></span>
+        <span class="flex-1 text-[10px] text-dim uppercase tracking-wider">Ítem</span>
+        <span class="w-16 text-[10px] text-dim text-center uppercase tracking-wider">Cant.</span>
+        <span class="w-16 text-[10px] text-dim text-center uppercase tracking-wider">Jornadas</span>
+        <span class="w-24 text-[10px] text-dim text-right uppercase tracking-wider">Subtotal</span>
+      </div>`;
+
+    // Item rows
+    for (const [itemKey, itemData] of items) {
+      const isSpecial  = itemData.special === 'catering';
+      const qtyLabel   = isSpecial ? 'Personas' : 'Cant.';
+      const daysLabel  = itemData.days_label || 'Jornadas';
+      const row = document.createElement('div');
+      row.id        = `row-${catKey}-${itemKey}`;
+      row.className = 'item-row flex items-center gap-2 px-4 py-2.5';
+      row.innerHTML = `
+        <input type="checkbox" id="chk-${catKey}-${itemKey}"
+          class="w-3.5 h-3.5 flex-shrink-0 accent-accent cursor-pointer"
+          onchange="onToggleItem('${catKey}','${itemKey}')">
+        <div class="flex-1 min-w-0">
+          <p class="text-sm text-text leading-tight truncate">
+            ${itemData.display_name || itemKey.replace(/_/g,' ')}
+          </p>
+          <div class="flex items-center gap-0.5 mt-0.5 group/price">
+            <span class="text-[10px] text-dim flex-shrink-0">$</span>
+            <input type="number" id="price-${catKey}-${itemKey}"
+              value="${itemData.unit_price}"
+              data-default="${itemData.unit_price}"
+              min="0" step="1000"
+              title="Precio por ${itemData.unit} — editable por proyecto"
+              class="w-28 bg-transparent border-b border-transparent hover:border-[#555] focus:border-accent
+                     text-[10px] text-muted focus:text-white focus:outline-none transition-colors tabular-nums"
+              oninput="onPriceInput('${catKey}','${itemKey}')">
+            <span class="text-[10px] text-dim flex-shrink-0">/ ${itemData.unit}</span>
+            <button onclick="resetPrice('${catKey}','${itemKey}')" title="Restaurar precio de referencia"
+              class="opacity-0 group-hover/price:opacity-60 hover:!opacity-100 text-[9px] text-dim hover:text-accent transition-all ml-0.5 flex-shrink-0">↺</button>
+          </div>
+        </div>
+        <div class="flex flex-col items-center w-16 flex-shrink-0">
+          <label class="text-[9px] text-dim mb-0.5">${qtyLabel}</label>
+          <input type="number" id="qty-${catKey}-${itemKey}"
+            value="1" min="1" step="1"
+            class="w-full bg-input border border-border rounded px-1 py-1 text-xs text-center text-white
+                   focus:outline-none focus:border-accent transition-colors"
+            oninput="onValueInput('${catKey}','${itemKey}')">
+        </div>
+        <div class="flex flex-col items-center w-16 flex-shrink-0">
+          <label class="text-[9px] text-dim mb-0.5">${daysLabel}</label>
+          <input type="number" id="days-${catKey}-${itemKey}"
+            value="1" min="1" step="1"
+            class="w-full bg-input border border-border rounded px-1 py-1 text-xs text-center text-white
+                   focus:outline-none focus:border-accent transition-colors"
+            oninput="onValueInput('${catKey}','${itemKey}')">
+        </div>
+        <span id="itotal-${catKey}-${itemKey}"
+          class="w-24 text-right text-xs font-medium text-dim flex-shrink-0 tabular-nums">—</span>`;
+      body.appendChild(row);
+    }
+
+    section.appendChild(header);
+    section.appendChild(body);
+    container.appendChild(section);
+
+    // Collapse toggle
+    header.addEventListener('click', (e) => {
+      if (e.target.closest('input')) return;
+      body.classList.toggle('open');
+      document.getElementById(`chevron-${catKey}`).style.transform =
+        body.classList.contains('open') ? 'rotate(0deg)' : 'rotate(-90deg)';
+    });
+
+    // Open all by default
+    requestAnimationFrame(() => {
+      body.classList.add('open');
+      document.getElementById(`chevron-${catKey}`).style.transform = 'rotate(0deg)';
+    });
+  }
+}
+
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// ITEM TOGGLE (Tab 2)
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function onToggleItem(catKey, itemKey) {
+  const chk   = document.getElementById(`chk-${catKey}-${itemKey}`);
+  const qty   = document.getElementById(`qty-${catKey}-${itemKey}`);
+  const days  = document.getElementById(`days-${catKey}-${itemKey}`);
+  const row   = document.getElementById(`row-${catKey}-${itemKey}`);
+  const total = document.getElementById(`itotal-${catKey}-${itemKey}`);
+  const on    = chk.checked;
+
+  if (on) {
+    row.classList.add('active');
+    total?.classList.replace('text-dim', 'text-green');
+  } else {
+    row.classList.remove('active', 'bridge-set');
+    if (total) { total.textContent = '—'; total.classList.replace('text-green', 'text-dim'); }
+    row.querySelector('.bridge-badge')?.remove();
+    bridgeSetMap.delete(`${catKey}::${itemKey}`);
+    delete qty?.dataset.bridgeLocked;
+    delete days?.dataset.bridgeLocked;
+  }
+  recalculate();
+}
+
+// Auto-activa/desactiva el ítem al escribir en qty o days
+function onValueInput(catKey, itemKey) {
+  const chk  = document.getElementById(`chk-${catKey}-${itemKey}`);
+  const qty  = parseFloat(document.getElementById(`qty-${catKey}-${itemKey}`)?.value)  || 0;
+  const days = parseFloat(document.getElementById(`days-${catKey}-${itemKey}`)?.value) || 0;
+  if (!chk) { recalculate(); return; }
+
+  const shouldBeOn = qty > 0 && days > 0;
+  if (shouldBeOn && !chk.checked) {
+    chk.checked = true;
+    onToggleItem(catKey, itemKey);
+    return;
+  } else if (!shouldBeOn && chk.checked) {
+    chk.checked = false;
+    onToggleItem(catKey, itemKey);
+    return;
+  }
+  recalculate();
+}
+
+// Resalta el precio si fue modificado respecto al valor de referencia
+function onPriceInput(catKey, itemKey) {
+  const el = document.getElementById(`price-${catKey}-${itemKey}`);
+  if (el) {
+    const isModified = parseFloat(el.value) !== parseFloat(el.dataset.default);
+    el.style.color = isModified ? '#e8a34f' : ''; // naranja = precio personalizado
+  }
+  recalculate();
+}
+
+// Restaura el precio al valor del Rate Card
+function resetPrice(catKey, itemKey) {
+  const el = document.getElementById(`price-${catKey}-${itemKey}`);
+  if (el) { el.value = el.dataset.default; el.style.color = ''; recalculate(); }
+}
+
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// REAL-TIME CALCULATION ENGINE (client-side)
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function recalculate() {
+  if (!RATE_CARD || Object.keys(RATE_CARD).length === 0) return;
+
+  const activeItems = [];
+  const catTotals   = {};
+  let   subtotal    = 0;
+
+  for (const [catKey, catData] of Object.entries(RATE_CARD)) {
+    const items = Object.entries(catData).filter(([k]) => k !== '_meta');
+    catTotals[catKey] = 0;
+
+    for (const [itemKey, itemData] of items) {
+      const chk = document.getElementById(`chk-${catKey}-${itemKey}`);
+      if (!chk?.checked) continue;
+
+      const qty       = parseFloat(document.getElementById(`qty-${catKey}-${itemKey}`)?.value)   || 0;
+      const days      = parseFloat(document.getElementById(`days-${catKey}-${itemKey}`)?.value)  || 0;
+      const unitPrice = parseFloat(document.getElementById(`price-${catKey}-${itemKey}`)?.value) || itemData.unit_price;
+      const cost      = qty * days * unitPrice;
+
+      const span = document.getElementById(`itotal-${catKey}-${itemKey}`);
+      if (span) span.textContent = fmtCLP(cost);
+
+      subtotal          += cost;
+      catTotals[catKey] += cost;
+      activeItems.push({
+        catKey, itemKey,
+        display_name: itemData.display_name || itemKey.replace(/_/g,' '),
+        qty, days,
+        unit_price: unitPrice,
+        unit: itemData.unit,
+        cost,
+      });
+    }
+  }
+
+  // Update category headers
+  for (const [catKey, catData] of Object.entries(RATE_CARD)) {
+    const items       = Object.entries(catData).filter(([k]) => k !== '_meta');
+    const activeInCat = activeItems.filter(i => i.catKey === catKey).length;
+    const catTotal    = catTotals[catKey] || 0;
+
+    const badge = document.getElementById(`badge-${catKey}`);
+    if (badge) {
+      badge.textContent = `${activeInCat}/${items.length}`;
+      badge.className   = activeInCat > 0
+        ? 'text-[10px] px-1.5 py-0.5 rounded-full bg-[#0d2a0d] text-green border border-[#1a5c1a] ml-1'
+        : 'text-[10px] px-1.5 py-0.5 rounded-full bg-card text-dim border border-border ml-1';
+    }
+    const catTotalEl = document.getElementById(`cat-total-${catKey}`);
+    if (catTotalEl) {
+      catTotalEl.textContent = catTotal > 0 ? fmtCLP(catTotal) : '$0';
+      catTotalEl.className   = `text-xs font-medium ${catTotal > 0 ? 'text-green' : 'text-dim'}`;
+    }
+  }
+
+  // Commercial layer
+  const overheadPct    = parseFloat(document.getElementById('overhead-pct').value)    || 0;
+  const contingencyPct = parseFloat(document.getElementById('contingency-pct').value) || 0;
+  const feePct         = parseFloat(document.getElementById('fee-pct').value)         || 0;
+  const includeIva     = document.getElementById('iva-toggle').checked;
+
+  const overhead    = subtotal * (overheadPct    / 100);
+  const contingency = subtotal * (contingencyPct / 100);
+  const baseForFee  = subtotal + overhead + contingency;
+  const fee         = baseForFee * (feePct / 100);
+  const neto        = baseForFee + fee;
+  const iva         = includeIva ? neto * 0.19 : 0;
+  const total       = neto + iva;
+  const margin      = subtotal > 0 ? (((total - subtotal) / subtotal) * 100).toFixed(1) : 0;
+
+  setVal('d-subtotal',    fmtCLP(subtotal));
+  setVal('d-overhead',    fmtCLP(overhead));
+  setVal('d-contingency', fmtCLP(contingency));
+  setVal('d-fee',         fmtCLP(fee));
+  setVal('d-neto',        fmtCLP(neto));
+  setVal('d-iva',         includeIva ? fmtCLP(iva) : '$0');
+  setVal('d-total',       fmtCLP(total));
+
+  document.getElementById('iva-label').textContent   = includeIva ? 'IVA 19% incluido' : 'Sin IVA incluido';
+  document.getElementById('items-count').textContent = `${activeItems.length} ítem${activeItems.length !== 1 ? 's' : ''} activo${activeItems.length !== 1 ? 's' : ''}`;
+  document.getElementById('margin-pct').textContent  = `Margen total: ${margin}%`;
+
+  updateBreakdownList(activeItems, subtotal);
+  updateCatBars(catTotals, subtotal);
+
+  // Snapshot for export
+  snapshot = {
+    meta: {
+      project_name: document.getElementById('project-name').value || null,
+      client_name:  document.getElementById('client-name').value  || null,
+      quote_number: document.getElementById('quote-number').value || null,
+      generated_at: new Date().toISOString(),
+      scenes_count: document.querySelectorAll('#scenes-tbody tr').length,
+    },
+    scenes: getSceneData(),
+    line_items: activeItems.map(i => ({
+      category: i.catKey, item: i.itemKey,
+      display_name: i.display_name,
+      quantity: i.qty, days: i.days,
+      unit_price: i.unit_price, unit: i.unit,
+      cost: Math.round(i.cost),
+    })),
+    summary: {
+      subtotal_produccion: Math.round(subtotal),
+      overhead_pct: overheadPct,   overhead:    Math.round(overhead),
+      contingency_pct: contingencyPct, contingency: Math.round(contingency),
+      base_for_fee: Math.round(baseForFee),
+      fee_pct: feePct,             fee:         Math.round(fee),
+      neto_total: Math.round(neto),
+      include_iva: includeIva,     iva:         Math.round(iva),
+      total_licitacion: Math.round(total),
+      margin_pct: parseFloat(margin),
+    },
+  };
+}
+
+function setVal(id, text) {
+  const el = document.getElementById(id);
+  if (!el || el.textContent === text) return;
+  el.textContent = text;
+  el.classList.remove('flash');
+  void el.offsetWidth;
+  el.classList.add('flash');
+}
+
+function updateBreakdownList(items, subtotal) {
+  const el = document.getElementById('breakdown-list');
+  if (items.length === 0) {
+    el.innerHTML = '<p class="text-xs text-dim italic">Sin ítems seleccionados.</p>';
+    return;
+  }
+  const groups = {};
+  items.forEach(i => { (groups[i.catKey] = groups[i.catKey] || []).push(i); });
+  let html = '';
+  for (const [catKey, catItems] of Object.entries(groups)) {
+    const meta  = (RATE_CARD[catKey] || {})._meta || {};
+    const color = meta.color || '#888';
+    html += `<p class="text-[9px] font-bold uppercase tracking-widest mt-2 mb-0.5" style="color:${color}">${meta.display_name || catKey}</p>`;
+    catItems.forEach(item => {
+      const pct = subtotal > 0 ? ((item.cost / subtotal) * 100).toFixed(1) : '0.0';
+      html += `<div class="flex items-center justify-between gap-1 py-0.5">
+        <span class="text-[11px] text-muted truncate flex-1">${item.display_name}</span>
+        <span class="text-[11px] text-text tabular-nums flex-shrink-0">${fmtCLP(item.cost)}</span>
+        <span class="text-[9px] text-dim flex-shrink-0 w-8 text-right">${pct}%</span>
+      </div>`;
+    });
+  }
+  el.innerHTML = html;
+}
+
+function updateCatBars(catTotals, subtotal) {
+  const container = document.getElementById('cat-bars');
+  const hasAny = Object.values(catTotals).some(v => v > 0);
+  if (!hasAny) { container.classList.add('hidden'); return; }
+  container.classList.remove('hidden');
+  let html = '<p class="text-[9px] text-dim uppercase tracking-widest mb-1">Distribución</p>';
+  for (const [catKey, total] of Object.entries(catTotals)) {
+    if (total === 0) continue;
+    const meta  = (RATE_CARD[catKey] || {})._meta || {};
+    const color = meta.color || '#888';
+    const pct   = subtotal > 0 ? (total / subtotal) * 100 : 0;
+    html += `<div>
+      <div class="flex justify-between items-center mb-0.5">
+        <span class="text-[10px] text-muted">${meta.display_name || catKey}</span>
+        <span class="text-[10px] text-muted tabular-nums">${pct.toFixed(1)}%</span>
+      </div>
+      <div class="h-1 bg-card rounded-full overflow-hidden">
+        <div class="meter-fill h-full rounded-full" style="width:${pct}%;background:${color}"></div>
+      </div>
+    </div>`;
+  }
+  container.innerHTML = html;
+}
+
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// EXPORT
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function exportarResumen() {
+  if (!snapshot || snapshot.line_items.length === 0) {
+    showToast('Sin ítems activos para exportar', '#f14c4c');
+    return;
+  }
+  console.group(
+    '%c🎬 Split-Cost App — Presupuesto Completo',
+    'color:#e8a34f;font-size:15px;font-weight:900;background:#1a1500;padding:4px 8px;border-radius:4px;'
+  );
+  console.log('%cProyecto:', 'color:#60b4f5;font-weight:bold', snapshot.meta.project_name || '—');
+  console.log('%cCliente: ', 'color:#60b4f5;font-weight:bold', snapshot.meta.client_name  || '—');
+  console.log('%cN° Cot.: ', 'color:#60b4f5;font-weight:bold', snapshot.meta.quote_number || '—');
+  console.log('%cEscenas: ', 'color:#60b4f5;font-weight:bold', snapshot.meta.scenes_count);
+  console.log('%cFecha:   ', 'color:#60b4f5;font-weight:bold', snapshot.meta.generated_at);
+
+  if (snapshot.scenes?.length > 0) {
+    console.log('\n%c── Desglose por Escenas ────────────────────────', 'color:#9b7de0;font-weight:bold');
+    console.table(snapshot.scenes.map((s, i) => ({
+      '#':           i + 1,
+      'Locación':    s.locacion || '—',
+      'Clima':       s.clima    || '—',
+      'Cámara':      s.cameras.join(', ') || '—',
+      'Audio':       s.audio    || '—',
+      'Actores':     s.actores,
+      'Extras':      s.extras,
+      'Páginas':     s.pages,
+    })));
+  }
+
+  console.log('\n%c── Ítems de Producción ─────────────────────────', 'color:#4ec9a4;font-weight:bold');
+  console.table(snapshot.line_items.map(i => ({
+    'Categoría':     i.category,
+    'Ítem':          i.display_name,
+    'Cantidad':      i.quantity,
+    'Jornadas':      i.days,
+    'Val. Unitario': fmtCLP(i.unit_price),
+    'Subtotal':      fmtCLP(i.cost),
+  })));
+
+  console.log('\n%c── Resumen Financiero ───────────────────────────', 'color:#4ec9a4;font-weight:bold');
+  const s = snapshot.summary;
+  console.table({
+    'Subtotal Producción':               fmtCLP(s.subtotal_produccion),
+    [`Overhead (${s.overhead_pct}%)`]:   fmtCLP(s.overhead),
+    [`Imprevistos (${s.contingency_pct}%)`]: fmtCLP(s.contingency),
+    [`Fee Productora (${s.fee_pct}%)`]:  fmtCLP(s.fee),
+    'Neto Total':                        fmtCLP(s.neto_total),
+    'IVA 19%':                           s.include_iva ? fmtCLP(s.iva) : 'No aplica',
+    '══ TOTAL LICITACIÓN ══':            fmtCLP(s.total_licitacion),
+    'Margen sobre prod.':                `${s.margin_pct}%`,
+  });
+
+  console.log('\n%c── JSON Completo ────────────────────────────────', 'color:#9b7de0;font-weight:bold');
+  console.log(JSON.stringify(snapshot, null, 2));
+  console.groupEnd();
+
+  showToast('✓ Exportado a Consola del navegador');
+  flashBtn('btn-export', '✓ Exportado', '#4ec9a4', 'black');
+}
+
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// VERIFY WITH API
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+async function verificarConAPI() {
+  if (!snapshot || snapshot.line_items.length === 0) {
+    showToast('Selecciona al menos un ítem antes de verificar.', '#f14c4c');
+    return;
+  }
+  try {
+    const payload = {
+      project_name:    snapshot.meta.project_name,
+      client_name:     snapshot.meta.client_name,
+      items:           snapshot.line_items.map(i => ({ category: i.category, item: i.item, quantity: i.quantity, days: i.days })),
+      overhead_pct:    snapshot.summary.overhead_pct,
+      contingency_pct: snapshot.summary.contingency_pct,
+      fee_pct:         snapshot.summary.fee_pct,
+      include_iva:     snapshot.summary.include_iva,
+    };
+    const res  = await fetch(`${API_BASE}/api/calculate`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
+    const data = await res.json();
+    const diff = Math.abs(data.summary.total_licitacion - snapshot.summary.total_licitacion);
+    console.group('%c⇅ Split-Cost — Verificación API', 'color:#60b4f5;font-weight:bold');
+    console.log('Respuesta:', data);
+    console.log(diff < 1 ? '%c✓ Totales coinciden' : `%c⚠ Diferencia: ${fmtCLP(diff)}`,
+      diff < 1 ? 'color:#4ec9a4;font-weight:bold' : 'color:#f14c4c');
+    console.groupEnd();
+    showToast(diff < 1 ? '⇅ API verificada — totales coinciden' : `⇅ Diferencia ${fmtCLP(diff)} detectada`);
+  } catch (e) {
+    showToast('Error al verificar con API', '#f14c4c');
+  }
+}
+
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// RESET ALL
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function resetAll() {
+  // Reset Tab 2 form
+  document.querySelectorAll('[id^="chk-"]').forEach(el   => el.checked  = false);
+  document.querySelectorAll('[id^="qty-"]').forEach(el   => { el.value = 1; delete el.dataset.bridgeLocked; });
+  document.querySelectorAll('[id^="days-"]').forEach(el  => { el.value = 1; delete el.dataset.bridgeLocked; });
+  document.querySelectorAll('[id^="price-"]').forEach(el => { el.value = el.dataset.default; el.style.color = ''; });
+  document.querySelectorAll('.item-row').forEach(el      => { el.classList.remove('active','bridge-set'); el.querySelector('.bridge-badge')?.remove(); });
+  document.querySelectorAll('[id^="itotal-"]').forEach(el => { el.textContent = '—'; el.className = 'w-24 text-right text-xs font-medium text-dim flex-shrink-0 tabular-nums'; });
+
+  document.getElementById('overhead-pct').value    = 12;
+  document.getElementById('contingency-pct').value = 8;
+  document.getElementById('fee-pct').value         = 20;
+  document.getElementById('iva-toggle').checked    = false;
+  document.getElementById('project-name').value    = '';
+  document.getElementById('client-name').value     = '';
+  document.getElementById('quote-number').value    = '';
+
+  // Reset Tab 1 scenes
+  document.getElementById('scenes-tbody').innerHTML = '';
+  document.getElementById('scenes-empty').classList.remove('hidden');
+  sceneCounter = 0;
+  updateSceneBadge();
+
+  // Reset bridge & PDF
+  bridgeSetMap.clear();
+  document.getElementById('bridge-strip').classList.add('hidden');
+  document.getElementById('bridge-banner').classList.add('hidden');
+  document.getElementById('shoot-days-badge').classList.add('hidden');
+
+  const embed = document.getElementById('pdf-embed');
+  embed.src = '';
+  embed.classList.add('hidden');
+  document.getElementById('pdf-drop-zone').classList.remove('hidden');
+  document.getElementById('pdf-filename').classList.add('hidden');
+
+  recalculate();
+  showToast('↺ Todo limpiado');
+}
+
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// UTILITIES
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function fmtCLP(val) {
+  if (!val && val !== 0) return '$0';
+  return '$' + Math.round(val).toLocaleString('es-CL');
+}
+
+function flashBtn(id, label, bg, color = 'white') {
+  const btn = document.getElementById(id);
+  if (!btn) return;
+  const origHTML = btn.innerHTML;
+  const origBg   = btn.style.background;
+  btn.textContent      = label;
+  btn.style.background = bg;
+  btn.style.color      = color;
+  setTimeout(() => { btn.innerHTML = origHTML; btn.style.background = origBg; btn.style.color = ''; }, 2200);
+}
+
+function showToast(msg, bg = '#4ec9a4') {
+  const t = document.createElement('div');
+  t.style.cssText = `
+    position:fixed; bottom:24px; left:50%; transform:translateX(-50%);
+    background:${bg}; color:${bg === '#4ec9a4' ? '#000' : '#fff'};
+    padding:8px 16px; border-radius:8px; font-size:12px; font-weight:600;
+    z-index:9999; box-shadow:0 4px 12px rgba(0,0,0,0.4);
+    transition:opacity 0.3s, transform 0.3s;
+    white-space:nowrap;`;
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => { t.style.opacity = '0'; t.style.transform = 'translateX(-50%) translateY(10px)'; }, 2000);
+  setTimeout(() => t.remove(), 2350);
+}
+</script>
+
+</body>
+</html>
